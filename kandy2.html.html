@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>The Weeping Lady of Kandy</title>
+<meta name="claude:search" content="A first-person 3D horror game set beside Kandy Lake on a rainy night. Walk, find a weeping woman and open a copper box puzzle. Sinhala and English.">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Sinhala:wght@300;600&display=swap" rel="stylesheet">
+<style>
+#ui[hidden]{display:none!important}
+:root{color-scheme:dark;--ink:#070d18;--gold:#b9995a;--mist:#aeb6c0;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--mist);font:300 16px/1.7 'Noto Serif Sinhala',serif}
+canvas{position:fixed;inset:0;touch-action:none}
+#ui,#hud{position:fixed;inset:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#ui{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 8vw;background:linear-gradient(90deg,#03060cee,#03060c55);overflow:auto;z-index:3}
+h1{font-weight:300;font-size:clamp(28px,5vw,54px);color:#e8e2d4;margin:0;line-height:1.2}h2{color:var(--gold);font-weight:300}
+button{font:inherit;background:none;border:0;border-bottom:1px solid #b9995a33;color:#ddd6c6;padding:6px 0;min-width:190px;text-align:left;cursor:pointer}
+button:hover,button:focus-visible{color:var(--gold);border-color:var(--gold);outline:0}button:disabled{opacity:.35}
+#hud{pointer-events:none}#obj{position:absolute;top:12px;left:16px;color:var(--gold)}
+#sub{position:absolute;bottom:90px;width:100%;text-align:center;font-size:19px;color:#fff;text-shadow:0 1px 6px #000}
+#tip{position:absolute;top:55%;width:100%;text-align:center}
+#bar{position:absolute;bottom:10px;right:10px;display:flex;gap:12px;pointer-events:auto}#bar button{min-width:0}
+#pad{position:absolute;bottom:10px;left:10px;pointer-events:auto;display:none}#pad button{min-width:56px;text-align:center;touch-action:none}
+@media(pointer:coarse){#pad{display:block}}
+#bar{flex-direction:column;gap:8px}#bar button,#pad button{min-width:60px!important;height:60px;margin:3px;padding:0;font-size:22px;text-align:center;background:#000b;border:1px solid var(--gold);border-radius:50%;touch-action:manipulation;-webkit-user-select:none;user-select:none}#sub{bottom:170px}#ui{justify-content:safe center}
+</style></head><body>
+<div id="hud" hidden><div id="obj"></div><div id="tip"></div><div id="sub"></div><div id="pad"><button data-k="KeyW">▲</button><br><button data-k="KeyA">◀</button><button data-k="KeyS">▼</button><button data-k="KeyD">▶</button></div><div id="bar"></div></div><div id="ui"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),ui=$('#ui');
+let S={lang:'en',vol:.7,sens:1,hq:1,subs:1},save=null;
+try{Object.assign(S,JSON.parse(localStorage.wlS||'{}'));save=JSON.parse(localStorage.wlG||'null')}catch(e){}
+const T=(en,si)=>S.lang=='si'?si:en;
+let state='menu',stage=0,inv=[],log=[],keys={},yaw=0,pitch=0,t=0,q=[],flash=false,near=null,A;
+
+const R=new THREE.WebGLRenderer({antialias:true});document.body.prepend(R.domElement);
+R.shadowMap.enabled=true;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.6;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x070d18);scene.fog=new THREE.FogExp2(0x101b30,.016);
+const cam=new THREE.PerspectiveCamera(70,1,.1,200);cam.rotation.order='YXZ';scene.add(cam);
+function size(){R.setPixelRatio(S.hq?Math.min(devicePixelRatio,1.5):.7);R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}onresize=size;size();
+const M=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+function add(g,m,x,y,z,p=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const Box=(a,b,c)=>new THREE.BoxGeometry(a,b,c),Cyl=(a,b,h)=>new THREE.CylinderGeometry(a,b,h,16),Ball=r=>new THREE.SphereGeometry(r,20,14);
+scene.add(new THREE.HemisphereLight(0x5570a0,0x302820,1.2));const moon=new THREE.DirectionalLight(0x9db4ff,.7);moon.position.set(8,20,10);scene.add(moon);
+const bolt=new THREE.DirectionalLight(0xcfdcff,0);bolt.position.set(-5,20,-10);scene.add(bolt);
+// road, bank, lake
+add(Box(13,.2,120),M(0x14161b,.22,.5),1.2,-.1,-20);
+add(Box(14,.2,120),M(0x10160f),14.5,-.1,-20);
+const water=add(new THREE.PlaneGeometry(60,120,40,80),M(0x081320,.08,.85),-35.5,-.5,-20);water.rotation.x=-Math.PI/2;
+for(let z=-60;z<30;z+=1.6){add(Box(.3,.8,1.6),M(0xd8d4c8),-5.6,.4,z);add(Cyl(.45,.45,.3),M(0xd8d4c8),-5.6,.8,z).rotation.z=1.57}
+const lamps=[];for(let z=12;z>-50;z-=14){add(Cyl(.07,.1,4),M(0x222222),6.8,2,z);const b=add(Ball(.2),new THREE.MeshBasicMaterial({color:0xffc878}),6.4,4,z),l=new THREE.PointLight(0xffb560,1.3,16,2);l.position.copy(b.position);scene.add(l);lamps.push({l,b})}
+for(let i=0;i<90;i++){const x=18+Math.random()*12,z=25-Math.random()*85,h=2+Math.random()*3;add(Cyl(.12,.25,h),M(0x1d150f),x,h/2,z);for(let j=0;j<3;j++)add(new THREE.IcosahedronGeometry(1+Math.random(),1),M(0x0c1a10,1),x+Math.random()-.5,h+j*.6,z+Math.random()-.5).castShadow=false}
+// Kandy landmarks (procedural)
+const lit=c=>new THREE.MeshBasicMaterial({color:c}),far=c=>new THREE.MeshBasicMaterial({color:c,fog:false}),white=M(0xe6e0d0),tile=M(0x8a3b22),gold=M(0xd4a83c,.35,.7);
+function roof(rad,h,x,y,z,m){add(new THREE.ConeGeometry(rad,h,4),m,x,y,z).rotation.y=Math.PI/4}
+for(let z=14,i=0;z>-34;z-=7,i++){const h=3+i%3;add(Box(4,h,5.6),M([0xd9cfb4,0xb9c2bd,0xc9a98a][i%3]),12.5,h/2,z);roof(4,1.6,12.5,h+.8,z,tile);for(let a=-1.7;a<2;a+=1.7)for(let y=1.2;y<h;y+=1.6)add(Box(.05,.8,.8),lit(i%2?0xffcf7a:0x6b4a22),10.45,y,z+a);add(Box(.8,.1,5),tile,10.2,2.1,z)}
+// Temple of the Tooth and Paththirippuwa
+add(Box(18,5,6),white,3,2.5,-55);roof(9,3,3,6.5,-55,tile);roof(4,2.5,3,9,-55,gold);
+for(let x=-4;x<=10;x+=2)add(Box(.9,1.8,.1),lit(0xffc66a),x,2,-51.9);
+add(new THREE.CylinderGeometry(3,3.2,6,8),white,-8,3,-48);add(new THREE.ConeGeometry(4.2,3,8),tile,-8,7.5,-48);add(new THREE.ConeGeometry(1,2,8),gold,-8,9.6,-48);
+for(let a=0;a<8;a++)add(Box(.8,1.5,.1),lit(0xffc66a),-8+Math.sin(a*.785)*3.05,3.5,-48+Math.cos(a*.785)*3.05).rotation.y=a*.785;
+const pl=new THREE.PointLight(0xffd590,2,30);pl.position.set(0,5,-45);scene.add(pl);
+// hills and Bahirawakanda Buddha
+for(const[x,z,h]of[[-55,-90,22],[-15,-100,30],[28,-85,24],[55,-50,20],[-75,-40,18]])add(new THREE.ConeGeometry(h*1.5,h,24),far(0x0b1424),x,h/2-1,z);
+add(Cyl(2,2,1),far(0xbfc3c8),22,23,-80);add(Cyl(.8,1.7,2.4),far(0xf4f1e6),22,24.6,-80);add(Ball(.9),far(0xf4f1e6),22,26.5,-80);
+// three-wheeler (procedural placeholder)
+const tuk=new THREE.Group();tuk.position.set(2,0,9);scene.add(tuk);
+const red=M(0x3a0d0c,.3,.4),blk=M(0x0b0b0b,.6);
+add(Box(1.6,.6,2.4),red,0,.65,0,tuk);add(Box(1.6,.12,2),blk,0,2,.15,tuk);add(Box(1.6,1.1,.12),red,0,1.45,1.15,tuk);
+for(const x of[-.75,.75]){add(Box(.07,1.1,.07),blk,x,1.45,-.8,tuk);add(Cyl(.3,.3,.18),blk,x,.3,.7,tuk).rotation.z=1.57}
+add(Cyl(.3,.3,.18),blk,0,.3,-1.1,tuk).rotation.z=1.57;
+const head=new THREE.SpotLight(0xfff0cc,1.6,30,.45,.6);head.position.set(0,1,-1.2);head.target.position.set(0,0,-12);tuk.add(head,head.target);
+// Kumarihamy (procedural placeholder)
+const lady=new THREE.Group();lady.position.set(-4.5,0,-18);scene.add(lady);
+const cloth=M(0xd8d8d0,.55),skin=M(0xb98d72,.6),hair=M(0x050404,.4);
+add(Cyl(.28,.55,.7),cloth,0,.35,0,lady);add(Cyl(.2,.3,.65),cloth,0,.98,0,lady);
+add(Box(.14,.8,.06),cloth,.05,1,.27,lady).rotation.z=.6;
+for(const x of[-.27,.27])add(Cyl(.07,.055,.6),skin,x,.95,.1,lady).rotation.x=-.5;
+const face=new THREE.Group();face.position.set(0,1.46,0);lady.add(face);
+add(Ball(.17),skin,0,0,0,face).scale.set(.9,1.1,.9);add(Ball(.19),hair,0,.04,-.05,face);
+add(Box(.32,.75,.1),hair,0,-.3,-.16,face);
+for(const x of[-.055,.055]){add(Ball(.018),hair,x,.02,.15,face);add(Ball(.008),M(0xaaccff,.05,.8),x,-.035,.16,face)}
+lady.rotation.y=-1.57;face.rotation.x=.55;
+const glow=new THREE.PointLight(0x9ab4e0,.8,6);glow.position.set(.3,1.8,1);lady.add(glow);
+// copper box and jewel
+const chest=new THREE.Group();chest.position.set(-4.5,0,-18);chest.visible=false;scene.add(chest);
+const cu=M(0x9a5530,.35,.85);add(Box(.6,.28,.4),cu,0,.14,0,chest);const lid=add(Box(.62,.09,.42),cu,0,.33,0,chest);
+add(new THREE.TorusGeometry(.12,.025,8,24),M(0xc9a24e,.25,1),.6,.04,.2,chest).rotation.x=1.57;
+const cl=new THREE.PointLight(0xffc070,.8,4);cl.position.y=.8;chest.add(cl);
+const torch=new THREE.SpotLight(0xfff4dd,0,25,.4,.5);cam.add(torch,torch.target);torch.target.position.z=-1;
+lamps[1].l.castShadow=lamps[2].l.castShadow=true;
+const N=2500,rp=new Float32Array(N*6);for(let i=0;i<N;i++){const x=Math.random()*30-15,y=Math.random()*10,z=Math.random()*30-15;rp.set([x,y,z,x,y-.25,z],i*6)}
+const rg=new THREE.BufferGeometry();rg.setAttribute('position',new THREE.BufferAttribute(rp,3));
+const rain=new THREE.LineSegments(rg,new THREE.LineBasicMaterial({color:0x8fa4c4,transparent:true,opacity:.35}));rain.frustumCulled=false;scene.add(rain);
+
+// audio: all synthesised placeholders
+function audio(){if(A)return A.c.resume();const c=new(window.AudioContext||window.webkitAudioContext)(),out=c.createGain();out.connect(c.destination);
+const nb=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+function noise(f,v,dest=out,loop=true){const s=c.createBufferSource(),fl=c.createBiquadFilter(),g=c.createGain();s.buffer=nb;s.loop=loop;fl.type='lowpass';fl.frequency.value=f;g.gain.value=v;s.connect(fl).connect(g).connect(dest);s.start();return{s,g}}
+const pan=c.createPanner();pan.refDistance=4;pan.connect(out);
+const cry=c.createOscillator(),cg=c.createGain(),vib=c.createOscillator(),vg=c.createGain();cry.frequency.value=480;vib.frequency.value=5.5;vg.gain.value=14;vib.connect(vg).connect(cry.frequency);cg.gain.value=0;cry.connect(cg).connect(pan);cry.start();vib.start();
+noise(2600,.13);noise(300,.25);
+A={c,out,pan,cry,cg,noise,v:[]};out.gain.value=S.vol;
+[1,2,3,4].forEach(n=>fetch('v'+n+'.m4a').then(x=>x.ok?x.arrayBuffer():Promise.reject()).then(b=>c.decodeAudioData(b,d=>A.v[n-1]=d,()=>{})).catch(()=>{}))}
+function sob(){const n=A.c.currentTime;for(let i=0;i<3;i++){const s=n+i*.8;A.cry.frequency.setValueAtTime(540-i*40,s);A.cry.frequency.linearRampToValueAtTime(390,s+.7);A.cg.gain.setValueAtTime(0,s);A.cg.gain.linearRampToValueAtTime(.18,s+.2);A.cg.gain.linearRampToValueAtTime(0,s+.7)}}
+function drum(){const n=A.c.currentTime;[0,.22,.33,.66,.88,1.1].forEach(x=>{const o=A.c.createOscillator(),g=A.c.createGain();o.frequency.setValueAtTime(130,n+x);o.frequency.exponentialRampToValueAtTime(60,n+x+.18);g.gain.setValueAtTime(.22,n+x);g.gain.exponentialRampToValueAtTime(.001,n+x+.25);o.connect(g).connect(A.out);o.start(n+x);o.stop(n+x+.3)})}
+function burst(f,v,d){const n=A.noise(f,v,A.out,false);n.g.gain.exponentialRampToValueAtTime(.001,A.c.currentTime+d);n.s.stop(A.c.currentTime+d)}
+function lightning(){bolt.intensity=4;burst(500,1,3)}
+
+const later=(s,fn)=>q.push({s,fn});
+function say(si,en,s=0){later(s,()=>{const i=['නෝනා…','මගේ දරුවෝ','මට මගේ','මගේ කතාව'].findIndex(p=>si.startsWith(p));if(A.v[i]){const n=A.c.createBufferSource();n.buffer=A.v[i];n.connect(A.out);n.start()}$('#sub').innerHTML=S.subs?si+(S.lang=='en'?'<br><small>'+en+'</small>':''):'';q.push({s:4.3,fn:()=>$('#sub').innerHTML='',clear:1})})}
+function obj(){$('#obj').textContent=[T('Follow the crying','හඬ එන දෙසට යන්න'),T('Listen','අසන්න'),T('Examine the copper box','තඹ පෙට්ටිය පරීක්ෂා කරන්න'),T('Find the three symbols for the lock','අගුලේ සංකේත තුන සොයන්න'),T('Chapter 2 complete','දෙවන පරිච්ඡේදය අවසන්')][stage]||''}
+function note(s){if(!log.includes(s))log.push(s)}
+function persist(){try{localStorage.wlG=JSON.stringify(save={stage,inv,log})}catch(e){}}
+function panel(h,btns){ui.hidden=false;ui.innerHTML=h;for(const[l,f,off]of btns){const b=document.createElement('button');b.textContent=l;b.onclick=f;b.disabled=!!off;ui.append(b)}}
+function menu(){state='menu';$('#hud').hidden=true;panel('<h1>The Weeping Lady of Kandy</h1><small>Version 2</small><h2>ඇහැලේපොළ කුමාරිහාමි</h2><p>'+T('Some souls don’t haunt places. They haunt memories.','සමහර ආත්ම තැන්වල නොව, මතකවල රැඳේ.')+'</p>',[[T('New game','නව ක්‍රීඩාවක්'),start],[T('Continue','දිගටම'),load,!save],[T('Settings','සැකසුම්'),()=>settings(menu)],['Language: '+T('English','සිංහල'),()=>{S.lang=T('si','en');keep();menu()}],[T('Credits','ස්තූතිය'),()=>panel('<p>A work of fiction inspired by the story of Ehelepola Kumarihamy.<br>Models and sounds are procedural placeholders, not photorealistic assets or voice recordings.</p>',[['Back',menu]])]])}
+function keep(){try{localStorage.wlS=JSON.stringify(S)}catch(e){}size();if(A)A.out.gain.value=S.vol}
+function settings(back){const again=()=>{keep();settings(back)},cyc=(k,a)=>()=>{S[k]=a[(a.indexOf(S[k])+1)%a.length];again()};
+panel('<h2>'+T('Settings','සැකසුම්')+'</h2>',[['Volume: '+Math.round(S.vol*100)+'%',cyc('vol',[0,.35,.7,1])],['Mouse sensitivity: '+S.sens,cyc('sens',[.5,1,1.5,2])],['Graphics: '+(S.hq?'High':'Low'),cyc('hq',[1,0])],['Subtitles: '+(S.subs?'On':'Off'),cyc('subs',[1,0])],['Fullscreen',()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();p?.catch(()=>{})}],[T('Back','ආපසු'),back]])}
+function resume(){ui.hidden=true;state=stage<0?'cine':'play';obj();lock()}
+function lock(){try{R.domElement.requestPointerLock?.()?.catch?.(()=>{})}catch(e){}}
+let cine=0;
+function reset(){audio();q=[];keys={};t=0;cine=0;bolt.intensity=0;$('#sub').innerHTML='';ui.hidden=true;$('#hud').hidden=false;lid.rotation.x=0;lid.position.z=0}
+function start(){reset();stage=0;inv=[];log=[];lady.visible=true;chest.visible=false;face.rotation.set(.55,0,0);state='cine';cine=11;obj();
+say('රාත්‍රී 12:17. නුවර වැව.','12:17 AM. Kandy Lake.',.5);later(4,()=>burst(3000,.25,2));say('…රේඩියෝවට මොකද වුණේ?','…What’s wrong with the radio?',4.5);later(7,sob);later(9,drum)}
+function load(){reset();({stage,inv,log}=JSON.parse(JSON.stringify(save)));lady.visible=stage<2;chest.visible=stage>=2;if(stage<2){stage=0;face.rotation.set(.55,0,0)}if(stage==4){lid.rotation.x=-1.2;lid.position.z=-.2}cam.position.set(.5,1.65,6);yaw=pitch=0;state='play';obj()}
+function meet(){stage=1;obj();say('නෝනා… මොකක් හරි ප්‍රශ්නයක්ද?','Madam… is something wrong?');
+for(let i=1;i<=20;i++)later(3+i*.12,()=>{face.rotation.x=.55-i*.033;face.rotation.y=i*.04});
+say('මගේ දරුවෝ දැක්කද පුතේ…?','Have you seen my children, son…?',5.5);say('මට මගේ ගෙදර හොයාගන්න උදව් කරන්න…','Help me find my home…',10);
+later(14.5,()=>{lightning();lady.visible=false;chest.visible=true;stage=2;note(T('A weeping woman asked about her children, then vanished by the lake.','හඬන කාන්තාවක් තම දරුවන් ගැන අසා අතුරුදහන් විය.'));obj();persist()})}
+function openBox(){if(!inv.includes('letter')){inv.push('jewel','letter');note(T('Jewel engraving: “The sun saw it first.”','ආභරණයේ කැටයම: “මුලින්ම දුටුවේ හිරුය.”'));note(T('Letter under the box: “…then the lotus closed, and last of all the moon wept.”','ලියුම: “…පසුව නෙළුම හැකිළිණ, අවසානයේ සඳ හැඬීය.”'));stage=3;obj();persist()}puzzle([0,0,0])}
+function puzzle(d,w){state='ui';document.exitPointerLock?.();const s=[T('☾ Moon','☾ සඳ'),T('✿ Lotus','✿ නෙළුම'),T('☀ Sun','☀ හිරු')];
+panel('<h2>'+T('The copper box','තඹ පෙට්ටිය')+'</h2><p>'+log.slice(1).join('<br>')+'</p><p>'+(w?T('Wrong. Set 1 Sun, 2 Lotus, 3 Moon.','වැරදියි. 1 හිරු, 2 නෙළුම, 3 සඳ ලෙස තබන්න.'):T('Tap each symbol to change it, then Open.','සංකේත ඔබා වෙනස් කර, විවෘත කරන්න ඔබන්න.'))+'</p>',[...d.map((v,i)=>[(i+1)+'. '+s[v],()=>{d[i]=(v+1)%3;puzzle(d,w)}]),[T('Open','විවෘත කරන්න'),()=>{if(''+d=='2,1,0'){stage=4;lid.rotation.x=-1.2;lid.position.z=-.2;inv.push('seal');note(T('Inside: old jewellery and a family seal. The seal points to a forgotten mansion.','ඇතුළත: පැරණි ආභරණ සහ පවුල් මුද්‍රාවක්. එය පාළු වලව්වක් පෙන්වයි.'));persist();burst(900,.5,1);drum();resume();say('මගේ කතාව කවුරුත් දන්නේ නෑ පුතේ…','No one knows my story, son…',1);later(7,()=>(state='ui',document.exitPointerLock?.(),panel('<h2>'+T('End of the opening','ආරම්භයේ අවසානය')+'</h2><p>'+T('The mansion chapter is not built yet.','වලව්වේ පරිච්ඡේදය තවම නිමවා නැත.')+'</p>',[[T('Main menu','ප්‍රධාන මෙනුව'),menu]])))}else{burst(200,.6,.4);puzzle(d,1)}}],[T('Close','වසන්න'),resume]])}
+function list(title,a){state='ui';document.exitPointerLock?.();panel('<h2>'+title+'</h2><p>'+(a.join('<br>')||'—')+'</p>',[[T('Close','වසන්න'),resume]])}
+const bag=()=>list(T('Inventory','බඩු මල්ල'),inv.map(i=>({jewel:T('Old jewel','පැරණි ආභරණය'),letter:T('Ancient letter','පැරණි ලියුම'),seal:T('Family seal','පවුල් මුද්‍රාව')}[i])));
+const journal=()=>list(T('Journal','සටහන් පොත'),log);
+function pause(){if(state!='play'&&state!='cine')return;state='pause';keys={};document.exitPointerLock?.();panel('<h2>'+T('Paused','නවතා ඇත')+'</h2>',[[T('Resume','දිගටම'),()=>{ui.hidden=true;state=cine>0?'cine':'play';lock()}],[T('Settings','සැකසුම්'),()=>{const b=()=>{state='play';pause()};settings(b)}],[T('Main menu','ප්‍රධාන මෙනුව'),menu]])}
+function act(){if(state=='play'&&near)near()}
+function light(){flash=!flash;torch.intensity=flash?2:0}
+for(const[l,f]of[['E',act],['🔦',light],['🎒',bag],['📖',journal],['❚❚',pause]]){const b=document.createElement('button');b.textContent=l;b.onclick=()=>{if(state=='play'||l=='❚❚')f()};$('#bar').append(b)}
+onkeydown=e=>{keys[e.code]=1;if(state=='play'){if(e.code=='KeyE')act();if(e.code=='KeyF')light();if(e.code=='KeyI')bag();if(e.code=='KeyJ')journal()}if(e.code=='Escape'||e.code=='KeyP')pause()};
+onkeyup=e=>keys[e.code]=0;
+document.querySelectorAll('#pad button').forEach(b=>{b.onpointerdown=()=>keys[b.dataset.k]=1;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[b.dataset.k]=0});
+let drag=null;const cv=R.domElement;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];if(e.pointerType=='mouse'&&state=='play')lock()};onpointerup=()=>drag=null;
+onpointermove=e=>{if(state!='play')return;let x=0,y=0;if(document.pointerLockElement){x=e.movementX;y=e.movementY}else if(drag&&e.target==cv){x=e.clientX-drag[0];y=e.clientY-drag[1];drag=[e.clientX,e.clientY]}yaw-=x*.0025*S.sens;pitch=Math.max(-1.2,Math.min(1.2,pitch-y*.0025*S.sens))};
+
+const clock=new THREE.Clock();let amb=8,step=0;
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),live=state=='play'||state=='cine'||state=='menu';
+if(A)state=='pause'?A.c.suspend():A.c.resume();
+if(live){t+=dt;
+for(const e of[...q]){e.s-=dt;if(e.s<=0){q.splice(q.indexOf(e),1);e.fn()}}
+for(let i=0;i<N*6;i+=6){let y=rp[i+1]-dt*14;if(y<0)y+=10;rp[i+1]=y;rp[i+4]=y-.25}rg.attributes.position.needsUpdate=true;
+const p=water.geometry.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*2+t*1.5)*.03+Math.sin(p.getY(i)*3+t)*.03);p.needsUpdate=true;water.geometry.computeVertexNormals();
+lamps.forEach((o,i)=>{const on=Math.sin(t*23+i*7)+Math.sin(t*7.3+i)<1.55;o.l.intensity=on?1.3:.1;o.b.visible=on});
+bolt.intensity*=.9;face.position.y=1.46+Math.sin(t*5)*.004}
+if(state=='menu'){cam.position.set(3+Math.sin(t*.1),2.2,14);cam.rotation.set(-.08,.12,0)}
+if(state=='cine'){cine-=dt;const k=Math.max(cine,0)/11;tuk.position.z=9+k*22;cam.position.set(2-6*k,1.7+2*k,tuk.position.z+4+3*k);cam.rotation.set(-.12,-.5*k,0);
+if(cine<=0){state='play';cam.position.set(.5,1.65,6);yaw=pitch=0;say('කවුද අර අඬන්නේ…?','Who is that crying…?')}}
+if(state=='play'){tuk.position.z=9;const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0),v=(keys.ShiftLeft?4.2:2.4)*dt,c=cam.position;
+c.x=Math.max(-5.1,Math.min(7,c.x+(-Math.sin(yaw)*f+Math.cos(yaw)*s)*v));c.z=Math.max(-32,Math.min(18,c.z+(-Math.cos(yaw)*f-Math.sin(yaw)*s)*v));
+if((f||s)&&(step-=dt)<0){step=.5;burst(1100,.18,.12)}
+c.y=1.65+(f||s?Math.sin(t*9)*.03:0);cam.rotation.set(pitch,yaw,0);
+const d=Math.hypot(c.x-lady.position.x,c.z-lady.position.z);near=null;let tip='';
+if(stage==0&&d<3.5){near=meet;tip=T('Press E to speak','කතා කිරීමට E ඔබන්න')}
+if((stage==2||stage==3)&&d<3.5){near=openBox;tip=T('Press E to examine the box','පෙට්ටිය බැලීමට E ඔබන්න')}
+$('#tip').textContent=tip;
+if((amb-=dt)<0){amb=9;if(stage<2)sob();else drum()}}
+else $('#tip').textContent='';
+if(A){const l=A.c.listener,c=cam.position;if(l.positionX){l.positionX.value=c.x;l.positionZ.value=c.z;l.forwardX.value=-Math.sin(yaw);l.forwardZ.value=-Math.cos(yaw)}else{l.setPosition(c.x,c.y,c.z);l.setOrientation(-Math.sin(yaw),0,-Math.cos(yaw),0,1,0)}A.pan.setPosition(-4.5,1,-18)}
+rain.position.set(cam.position.x,0,cam.position.z);R.render(scene,cam)})();
+menu();
+</script></body></html>
